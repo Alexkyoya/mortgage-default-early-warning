@@ -1,51 +1,50 @@
-# Predicting Mortgage Default Early Using Loan Payment History and LSTM/GRU Models
+![Mortgage Default Early Warning](assets/cover.png)
 
-MGSC 673 Individual Project – Alex Zhao
+# Mortgage Default Early Warning
 
-This project tests whether the first 12 months of a mortgage's payment history can predict serious delinquency (90+ days past due) in months 13 to 24. An LSTM that reads the monthly payment history together with the origination data is compared with a simple credit score rule, models that only use the origination data, and simpler models that get a summary of the payment history.
+Predicts which mortgages will become 90+ days late in months 13 to 24, using the first 12 months of payment history, so a lender can act before default.
 
-## Main results (test set)
+Portfolio page: [alexkyoya.github.io/mortgage-default-early-warning](https://alexkyoya.github.io/mortgage-default-early-warning/)
 
-- Adding the payment history raises the share of defaults caught in the 5% riskiest loans from about 36% (origination data only) to 57-58%. Picking the lowest credit scores catches 25.7%.
-- Part of this comes from an easy case: loans already 30-89 days late at month 12 are only 0.5% of the loans but 26% of the defaults. For loans that are still current at month 12, the LSTM catches 44.7% of the defaults, compared with 35.0% for a logistic regression with origination data only.
-- Most of the gain comes from the payment history itself, not from the LSTM. A logistic regression with three simple history summaries (months late, worst status, status at month 12) catches 57.0% of the defaults, close to the LSTM's 58.2%, and 43.8% vs. 44.7% on current loans. The LSTM is still better at ranking the very riskiest current loans (PR-AUC 0.065 vs. 0.035), but a lender would probably prefer the simpler model, which is easier to explain and validate.
-- The result holds out of time: trained on 2015-2016 loans and tested on 2017 loans, the LSTM catches 54.2% of the defaults vs. 22.1% for the origination-only logistic regression.
-- A sensitivity test found that LTV and CLTV are almost identical, so the model's response to LTV alone is not sensible; only their combined effect is.
+## The problem
+Lenders usually score risk once, at origination. This project tests whether the first year of payments shows which loans will go seriously delinquent in the second year.
 
-**Project page:** https://alexkyoya.github.io/mortgage-default-early-warning/
+## What I built
+1. A data pipeline on 890K Freddie Mac mortgages (64M monthly records) from the 2015, 2016 and 2017 Q1 vintages.
+2. An LSTM that reads the 12-month payment history together with the origination data. A GRU was also tested and performed almost the same.
+3. Benchmarks: a credit-score rule, origination-only models, and a logistic regression with three payment-history summaries (months late, worst status, status at month 12).
 
-## Files
+## Results
+- Defaults caught in the riskiest 5% of loans: 57-58% with payment history, vs. 36% with origination data only and 25.7% with a credit-score rule.
+- Riskiest 1% of loans: 36.5% of defaults caught, vs. 9.6% without payment history.
+- Loans still current at month 12: the LSTM catches 44.7% of defaults, vs. 35.0% for an origination-only logistic regression.
+- Simple model vs. LSTM: 57.0% vs. 58.2%. Most of the gain comes from the data, not the model.
 
-- `mortgage_default_early_warning.ipynb`: the full project (data preparation, EDA, models, experiments and analysis), with all outputs saved.
-- `portfolio/index.html`: the project page, deployed to GitHub Pages.
-- `models/`: the trained models and their training histories. The notebook loads these instead of training again.
-- `requirements.txt`: the Python packages needed.
+## How I validated it
+1. Out-of-time test: trained on 2015-2016 loans, tested on 2017 loans. The LSTM catches 54.2% of defaults vs. 22.1% for the origination-only model.
+2. Controlled experiments repeated over 3 random seeds.
+3. Separated the easy case: loans already 30-89 days late at month 12 are 0.5% of loans but 26% of defaults, so results are also reported on current loans only.
+4. Sensitivity test: LTV and CLTV are almost identical, so only their combined effect is interpreted.
 
-## Data
+## Tech stack
+Python · pandas · PyArrow · PyTorch · scikit-learn · Matplotlib
 
-The data is not included because it can't be redistributed. It is free after registration:
-
-1. Go to the Freddie Mac Single-Family Loan-Level Dataset page: https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset
-2. Register and sign in to Clarity Data Intelligence, then open the data download section.
-3. From the **Standard Dataset** (the full quarterly files, not the sample files), download:
-   - `historical_data_2015Q1.zip`
-   - `historical_data_2016Q1.zip`
-   - `historical_data_2017Q1.zip`
-4. Put the three zip files in `data/raw/` inside the project folder. They don't need to be unzipped.
-
-I used Release 47 (July 2026), with performance data up to March 2026. Freddie Mac updates the dataset over time, so a newer release could give slightly different numbers.
+## Repo structure
+- `mortgage_default_early_warning.ipynb`: the full project (data preparation, EDA, models, experiments), with outputs saved
+- `models/`: trained models and training histories, loaded by the notebook
+- `portfolio/index.html`: the project page on GitHub Pages
+- `requirements.txt`: Python packages
 
 ## How to run
+1. Register at the [Freddie Mac Single-Family Loan-Level Dataset](https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset) page (free). The data can't be redistributed.
+2. From the Standard Dataset, download `historical_data_2015Q1.zip`, `2016Q1` and `2017Q1` into `data/raw/` (no need to unzip). I used Release 47 (July 2026).
+3. `python -m venv .venv`, activate it, then `pip install -r requirements.txt`.
+4. Open the notebook with the `.venv` kernel and run all cells. It loads the saved models and runs in a few minutes on a laptop CPU. Delete `models/` to retrain (about two hours).
 
-The notebook was run with Python 3.14 on a laptop CPU (no GPU needed).
+## Key takeaways
+1. Payment history adds far more than model complexity does.
+2. A logistic regression with three history features nearly matches the LSTM and is easier to explain and validate, so a lender would likely prefer it.
+3. The LSTM is still better at ranking the very riskiest current loans (PR-AUC 0.065 vs. 0.035).
 
-```
-python -m venv .venv
-.venv\Scripts\activate          (on Mac/Linux: source .venv/bin/activate)
-pip install -r requirements.txt
-```
-
-Then open `mortgage_default_early_warning.ipynb`, select the `.venv` kernel, restart the kernel and run all cells.
-
-- The first run reads the raw files (about 26 million monthly rows for 2015 Q1 alone) and saves smaller parquet files in `data/processed/`. This takes a few minutes. Later runs skip this step.
-- The trained models are loaded from `models/`, so the whole notebook runs in a few minutes. To train everything again, delete the `models/` folder. Training all the models and experiments takes almost two hours on a laptop CPU.
+---
+Author: Alex Zhao · McGill MMA · [LinkedIn](https://linkedin.com/in/alex-zhao-7b45a8222) · [Portfolio](https://alexkyoya.github.io)
